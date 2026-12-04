@@ -1,0 +1,33 @@
+# Python
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Downloaded datasets (Fashion-MNIST is fetched on first run)
+data/
+
+# Model checkpoints and saved brain state
+*.pt
+*.pth
+*.npz
+*.pkl
+checkpoints/
+
+# Logs and experiment output
+*.log
+runs/
+outputs/
+
+# Editors and OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db

@@ -1,0 +1,26 @@
+# پروفایل «عکس واقعی» (Fashion-MNIST؛ مرحله‌ی ۹ و ۱۰). روی config/default.yaml سوار می‌شه:
+#     cfg = load_cfg("real_images")
+# فقط چیزهایی که با default.yaml فرق دارن اینجان.
+
+# --- ابعاد (عکس ۲۸×۲۸ = ۷۸۴ ورودی) ---
+input_dim: 784
+concept_dim: 32
+encoder_hidden: 256
+encoder_epochs: 40
+
+# --- مفهوم‌ها ---
+spread_cap: 1.5
+junk_n: 4
+junk_age: 1000
+
+# --- تقسیم و اسم‌ها ---
+split_multiway: true
+split_words: evidence
+
+# --- محافظ مفهوم درهم (با کف نویز «مفهوم‌ها»، نه چارک همه‌ی جفت‌ها که توی زندگی طولانی بالا می‌رفت) ---
+mixed_floor: concept10
+mixed_guard_ratio: 50.0
+
+# --- رفتار و مسیریاب ---
+behavior_fix: true
+router: true
