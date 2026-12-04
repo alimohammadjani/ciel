@@ -1,87 +1,84 @@
-# سیل (مغز)
+# Ciel (the brain)
 
-مغز یک عامل یادگیرنده‌ی بدون برچسب: از دیدن اشیاء «مفهوم» می‌سازه، از نتیجه‌ی کارهاش رفتار مفهوم‌ها رو یاد می‌گیره، کنجکاوی/انرژی/احساس
-داره، می‌خوابه و مرور می‌کنه، و اسم‌ها رو از یک معلمِ کم‌حرف یاد می‌گیره. بدن (مثلاً Godot) بعداً فقط به `Agent` وصل می‌شه.
+The brain of a learning agent that works without labels: it builds "concepts" from the objects it sees, learns how those concepts behave from the outcomes of its own actions, has curiosity, energy and emotion, sleeps and reviews what it learned, and learns names from a teacher who speaks very little. The body (for example Godot) is connected later, and only to `Agent`.
 
-وضعیت: مغز کامل است و روی ورودی ساختگی (مرحله‌ی ۱ تا ۸) و عکس واقعی Fashion-MNIST (مرحله‌ی ۹ و ۱۰) آزموده شده. هنوز بدنی وصل نشده.
+Status: the brain is complete. It has been tested on synthetic input (stages 1 to 8) and on real Fashion-MNIST images (stages 9 and 10). No body is connected yet.
 
-## راه‌اندازی
+## Setup
 
 ```
 source .venv/bin/activate
-python -m pytest tests -q            # همه‌ی آزمون‌ها
+python -m pytest tests -q            # all tests
 ```
-نیازمندی‌ها: numpy، pyyaml، torch (فقط برای رمزگذار؛ آموزشش روی کارت گرافیک، بقیه‌ی مغز روی پردازنده).
 
-## ساختار
+Requirements: numpy, pyyaml, torch (torch is only used for the encoder; the encoder is trained on the GPU, and the rest of the brain runs on the CPU).
 
-| مسیر | کار |
+## Structure
+
+| Path | Purpose |
 |---|---|
-| `ciel/agent.py` | **تنها نقطه‌ی اتصال بدن:** مغز + مدل دنیا + کنجکاوی + انرژی + احساس + خواب در یک حلقه |
-| `ciel/brain.py` | رمزگذار، حافظه‌ها، تحلیل‌گر، تحکیم، تقسیم مفهوم، تصحیح با رفتار، محافظ مفهوم درهم، مسیریاب |
-| `ciel/memory/` | `concepts.py` (دانش خلاصه‌شده: میانگین، پراکندگی، رفتار)، `episodic.py` (خاطره‌ها)، `working.py` (کوتاه‌مدت) |
-| `ciel/analyzer.py` | تحلیل‌گر سریع: آشنا / نیمه‌آشنا / ناآشنا |
-| `ciel/world_model.py`، `drives.py`، `emotion.py`، `energy.py`، `sleep.py` | پیش‌بینی نتیجه، کنجکاوی، احساس، انرژی، خواب |
-| `ciel/language.py`، `decision.py` | پیوند کلمه ↔ مفهوم، انتخاب کار بعدی (بررسی/شیء دیگه/پرسیدن/استراحت) |
-| `ciel/split.py` | تقسیم مفهوم درهم (دوتایی و چندتایی بر اساس رفتار) |
-| `ciel/router.py` | مسیریاب: طبقه‌بند خطی «شکل خام ← مفهوم» از برچسب‌های خودِ مغز |
-| `sim/` | دنیای ساختگی (`action_world.py`)، دنیای عکس واقعی (`real_world.py`)، معلم (`teacher.py`) |
-| `experiments/` | آزمایش‌های مرحله‌ها، تشخیص‌ها و جاروب‌ها (پایین) |
-| `config/` | `default.yaml` (ورودی ساختگی)، `real_images.yaml` (پروفایل عکس واقعی) |
+| `ciel/agent.py` | **The only connection point for a body:** brain + world model + curiosity + energy + emotion + sleep in one loop |
+| `ciel/brain.py` | Encoder, memories, analyzer, consolidation, concept splitting, behavior-based correction, mixed-concept guard, router |
+| `ciel/memory/` | `concepts.py` (summarized knowledge: mean, spread, behavior), `episodic.py` (episodes), `working.py` (short-term) |
+| `ciel/analyzer.py` | Fast analyzer: familiar / semi-familiar / unfamiliar |
+| `ciel/world_model.py`, `drives.py`, `emotion.py`, `energy.py`, `sleep.py` | Outcome prediction, curiosity, emotion, energy, sleep |
+| `ciel/language.py`, `decision.py` | Word ↔ concept links, choosing the next action (examine / another object / ask / rest) |
+| `ciel/split.py` | Splitting a mixed concept (two-way and multi-way, based on behavior) |
+| `ciel/router.py` | Router: a linear classifier "raw shape → concept" trained on the brain's own labels |
+| `sim/` | Synthetic world (`action_world.py`), real-image world (`real_world.py`), teacher (`teacher.py`) |
+| `experiments/` | Stage experiments, diagnostics and sweeps (see below) |
+| `config/` | `default.yaml` (synthetic input), `real_images.yaml` (real-image profile) |
 
-## تنظیمات
+## Configuration
 
-`load_cfg()` فقط `default.yaml` رو می‌خونه؛ `load_cfg("real_images")` پروفایل عکس واقعی رو روش سوار می‌کنه
-(ابعاد ۷۸۴/۳۲/۲۵۶، سقف پراکندگی، پاک‌سازی مفهوم‌های ریز، تقسیم چندتایی، پخش اسم با شاهد، محافظ درهم، تصحیح با رفتار، مسیریاب).
-قابلیت‌های مرحله‌ی ۹ و ۱۰ توی `default.yaml` خاموش (یا با مقدار قبلی) هستن تا مراحل ۱ تا ۸ تغییر نکنن.
-بردار مفهوم توی طراحی حدود ۶۴ بود؛ الان ۱۶ (ساختگی) و ۳۲ (عکس) کافی بوده و با `concept_dim` قابل افزایشه.
+`load_cfg()` reads only `default.yaml`; `load_cfg("real_images")` layers the real-image profile on top of it (dimensions 784/32/256, spread cap, cleanup of tiny concepts, multi-way splitting, word spreading with evidence, mixed-concept guard, behavior correction, router). The stage 9 and 10 features are switched off (or kept at their previous values) in `default.yaml`, so stages 1 to 8 stay unchanged. The concept vector was about 64 in the original design; 16 (synthetic) and 32 (images) have been enough so far, and it can be increased with `concept_dim`.
 
-## وصل کردن بدن
+## Connecting a body
 
 ```python
 from experiments.run_stage1 import load_cfg
 from ciel.agent import Agent
 
-cfg = load_cfg("real_images")          # یا load_cfg() برای ورودی ساده
+cfg = load_cfg("real_images")          # or load_cfg() for simple input
 agent = Agent(cfg, n_actions=4, out_dim=4)
-agent.pretrain(unlabeled_inputs)       # رمزگذار: چند هزار ورودی بدون برچسب (بعدش منجمد می‌شه)
+agent.pretrain(unlabeled_inputs)       # encoder: a few thousand unlabeled inputs (frozen afterwards)
 
-info = agent.step(raw_features, outcome_fn, word=None)   # بدن: ویژگی‌های شیء + تابع «کار a رو انجام بده و نتیجه رو بده»
+info = agent.step(raw_features, outcome_fn, word=None)   # body: the object's features + a function "perform action a and return the outcome"
 move = agent.next_move()               # examine / switch / ask / rest
-word = agent.carry_out(move, word_fn)  # ask و rest رو خود Agent انجام می‌ده؛ switch و examine با بدنه
-agent.say(raw_features)                # اسم شیء (None اگه مطمئن نیست)
-agent.understand("کلمه")               # کلمه ← مفهوم
-agent.snapshot()                       # گزارش انرژی، احساس، مفهوم‌ها، حافظه
+word = agent.carry_out(move, word_fn)  # Agent handles ask and rest itself; the body handles switch and examine
+agent.say(raw_features)                # the object's name (None if not sure)
+agent.understand("word")               # word → concept
+agent.snapshot()                       # report on energy, emotion, concepts, memory
 ```
-- `step` اگه سیل خوابیده باشه ورودی رو نادیده می‌گیره و `info.asleep=True` برمی‌گردونه؛ خوابیدن و بیدار شدن خودکاره.
-- برچسب بیرونی نباید وارد مغز بشه؛ فقط معلم (کلمه) و نتیجه‌ی کارها.
-- هنوز نیست: ذخیره/بارگذاری وضعیت مغز روی دیسک؛ آموزش دوباره‌ی رمزگذار در خواب (الان بعد از پیش‌آموزش منجمده).
 
-## آزمایش‌ها
+- If Ciel is asleep, `step` ignores the input and returns `info.asleep=True`; falling asleep and waking up happen automatically.
+- External labels must never enter the brain; only the teacher (a word) and the outcomes of actions.
+- Not available yet: saving/loading the brain's state to disk; retraining the encoder during sleep (right now it is frozen after pretraining).
 
-از پوشه‌ی اصلی: `python -m experiments.<اسم>`
+## Experiments
 
-| آزمایش | چی می‌سنجه |
+Run from the project root: `python -m experiments.<name>`
+
+| Experiment | What it measures |
 |---|---|
-| `run_stage1` … `run_stage8` | مراحل ۱ تا ۸ روی ورودی ساختگی (مفهوم‌سازی، رفتار، انرژی/احساس/خواب، تقسیم مفهوم، کلمه و تصمیم) |
-| `run_stage9` | عکس واقعی، ۸۰۰۰ گام. `--quick` سریع، `--old` بدون تقسیم چندتایی و محافظ |
-| `baseline_stage9` | k-means معمولی روی همین عکس‌ها (خط پایه‌ی خوشه‌بندی بدون برچسب) |
-| `diag_stage9`، `sweep_stage9` | تشخیص و جاروب تنظیم‌ها روی عکس واقعی |
-| `run_stage10` | زندگی ۵۰ هزار گامی با دسته‌های تازه در ۴ موج؛ حافظه/سرعت/تعداد مفهوم/فراموشی/یادگیری تازه. `--encoder-first`، `--old-words`، `--set کلید=مقدار` |
-| `diag_stage10` | چرا دسته‌های اولیه افت می‌کنن: جدول هر دسته، مفهوم غول، رویدادهای ادغام/حذف/تصحیح |
+| `run_stage1` … `run_stage8` | Stages 1 to 8 on synthetic input (concept formation, behavior, energy/emotion/sleep, concept splitting, words and decisions) |
+| `run_stage9` | Real images, 8000 steps. `--quick` for a fast run, `--old` for no multi-way splitting and no guard |
+| `baseline_stage9` | Plain k-means on the same images (an unlabeled clustering baseline) |
+| `diag_stage9`, `sweep_stage9` | Diagnostics and settings sweeps on real images |
+| `run_stage10` | A 50,000-step life with new classes arriving in 4 waves; memory / speed / number of concepts / forgetting / new learning. `--encoder-first`, `--old-words`, `--set key=value` |
+| `diag_stage10` | Why the early classes degrade: a per-class table, the giant concept, merge/removal/correction events |
 
-## نتایج اصلی (بذر ۷، تنظیم `real_images`؛ آخرین اجرا)
+## Main results (seed 7, `real_images` settings; latest run)
 
-- عکس واقعی، ۱۰ دسته، بدون برچسب: دقت مفهوم ≈ ۶۲٪ (k-means ۵۸ تا ۶۴٪؛ نزدیک‌ترین میانگین با برچسب ≈ ۶۷٪).
-- زندگی ۵۰ هزار گامی: حافظه، سرعت، تعداد مفهوم، یادگیری دسته‌های تازه ✓؛ دقت ۴ دسته‌ی اول ۹۵٪ ← ۷۵٪ (بخشی‌ش اجتناب‌ناپذیره؛ `run_stage10` مرجع با برچسب رو هم چاپ می‌کنه).
-- اسم‌ها: «غلط» ≈ ۱۷٪ (نسخه‌ی بدون مسیریاب ≈ ۷٪)، «گفتن» ≈ ۳۸٪؛ ساکت‌بودن بهتر از غلط‌گفتنه.
-- یک بذر؛ تفاوت‌های چند درصدی بین اجراها ممکنه نویز باشه.
+- Real images, 10 classes, no labels: concept accuracy ≈ 62% (k-means 58–64%; nearest mean with labels ≈ 67%).
+- 50,000-step life: memory, speed, number of concepts and learning of new classes all pass ✓; accuracy on the first 4 classes goes from 95% to 75% (part of this is unavoidable; `run_stage10` also prints a labeled reference).
+- Names: "wrong" ≈ 17% (≈ 7% in the version without the router), "said" ≈ 38%; staying silent is better than saying a wrong name.
+- One seed only; differences of a few percent between runs may be noise.
 
-## چیزهایی که یاد گرفتیم (برای کسی که ادامه می‌ده)
+## What we learned (for whoever continues)
 
-- بردار مفهوم + «نزدیک‌ترین میانگین» دسته‌های شبیه (تی‌شرت/پیراهن/پلیور/کت) رو جدا نمی‌کنه؛ رفتار می‌کنه. پس عضویت با نتیجه‌ی کار تصحیح می‌شه
-  (`Brain.behavior_fix`) و مسیریاب از همین برچسب‌ها «شکل ← مفهوم» رو یاد می‌گیره.
-- مسیریاب فقط روی شیء «آشنا» و نزدیک کار می‌کنه؛ اگه به نیمه‌آشنا هم دست بزنه، دسته‌ی تازه هیچ‌وقت مفهوم خودش رو نمی‌سازه.
-- «کف نویز» محافظ درهم باید از رفتار مفهوم‌های بزرگ بیاد (`concept10`)؛ چارک همه‌ی جفت‌ها (`pairs25`) وقتی بیشتر مفهوم‌ها درهمن بالا می‌ره.
-- وقتی مفهومی تقسیم می‌شه، اسم‌ها باید به تکه‌ای برسن که شاهدشو داره (`split_words: evidence`)، نه به همه‌ی تکه‌ها.
-- جدول نتیجه‌ی ساختگی برای هر دسته عملاً برچسب پنهانه؛ `real_world.py` حالت «شبیه‌ها نتیجه‌ی نزدیک» داره که صادقانه‌تره.
+- A concept vector plus "nearest mean" cannot separate similar classes (T-shirt / shirt / pullover / coat); behavior can. So membership is corrected using the outcome of actions (`Brain.behavior_fix`), and the router learns "shape → concept" from these same labels.
+- The router only works on objects that are "familiar" and close; if it also touches semi-familiar objects, a new class never builds its own concept.
+- The "noise floor" of the mixed-concept guard should come from the behavior of the large concepts (`concept10`); the quartile of all pairs (`pairs25`) goes up when most concepts are mixed.
+- When a concept is split, the words must go to the piece that has the evidence for them (`split_words: evidence`), not to all pieces.
+- For each class, the synthetic outcome table is effectively a hidden label; `real_world.py` has a "similar objects give similar outcomes" mode, which is more honest.
