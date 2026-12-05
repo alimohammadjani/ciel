@@ -41,7 +41,8 @@ class ConceptMemory:
         self._next_id = 0
         self.n_actions = 0
         self.out_dim = 0
-
+        self.registry = None             # EntityRegistry اختیاری (ciel/entities.py)؛ None = رفتار قبلی، بدون شناسه‌ی موجودیت
+        self.domain = "objects"          # نام حوزه‌ی این حافظه (کلید ثبت‌کننده)
     # ---------- رفتار (نتیجه‌ی کارها) ----------
     @property
     def out_enabled(self):
@@ -101,20 +102,21 @@ class ConceptMemory:
     def __len__(self):
         return len(self.concepts)
 
-    # ---------- ساخت و به‌روزرسانی ----------
-    def create(self, z, t=0):
+    def create(self, z, t=0, track=True):
         cid = self._next_id
         self._next_id += 1
         mean = np.array(z, dtype=np.float64)
         self.concepts[cid] = Concept(cid, mean, born=t, m2=np.zeros_like(mean))
+        if track and self.registry is not None:
+            self.registry.new(self.domain, cid)
         if self.out_enabled:
             self._init_out(self.concepts[cid])
         return cid
 
-    def create_from(self, Z, A=None, Y=None, t=0):
+    def create_from(self, Z, A=None, Y=None, t=0, track=True):
         """مفهوم تازه از یک دسته نمونه (Z) و در صورت وجود نتیجه‌هاشون (کار A، نتیجه Y). خروجی: شماره."""
         Z = np.asarray(Z, dtype=np.float64)
-        cid = self.create(Z.mean(axis=0), t)
+        cid = self.create(Z.mean(axis=0), t, track)
         c = self.concepts[cid]
         c.n = len(Z)
         c.m2 = ((Z - c.mean) ** 2).sum(axis=0)
@@ -130,6 +132,8 @@ class ConceptMemory:
 
     def delete(self, cid):
         del self.concepts[cid]
+        if self.registry is not None:
+            self.registry.delete(self.domain, cid)
 
     def update(self, cid, z):
         """نمونه‌ی تازه رو به مفهوم اضافه می‌کنه (به‌روزرسانی تدریجی میانگین و پراکندگی)."""
@@ -243,6 +247,8 @@ class ConceptMemory:
         a.born = min(a.born, b.born)
         for w, v in b.words.items():
             a.words[w] = a.words.get(w, 0.0) + v
+        if self.registry is not None:
+            self.registry.merge(self.domain, keep, drop)
         del self.concepts[drop]
 
     def noise_floor(self, min_n=10):

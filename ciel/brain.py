@@ -11,7 +11,8 @@
 probe فقط تحلیل می‌کنه و چیزی رو تغییر نمی‌ده؛ برای آزمودن مغز بدون دستکاری اون.
 """
 import numpy as np
-
+from .domain import Domain
+from .entities import EntityRegistry
 from .analyzer import FastAnalyzer
 from .encoder import Encoder
 from .interfaces import FAMILIAR, PARTIAL, NOVEL
@@ -22,18 +23,41 @@ from .memory.working import WorkingMemory
 from .router import Router
 from .split import find_split, find_multiway_split
 
+def _domain_attr(name):
+    """brain.<name> اسم مستعار همان جزء توی حوزه‌ی پیش‌فرضه. (مغز دست‌ساز بدون حوزه‌ها، مثل توی آزمون‌ها، مستقیم نگه می‌داره.)"""
+    def get(self):
+        d = self.__dict__.get("domains")
+        if d:
+            return getattr(d[self.default_domain], name)
+        try:
+            return self.__dict__["_" + name]
+        except KeyError:
+            raise AttributeError(name) from None
 
+    def put(self, value):
+        d = self.__dict__.get("domains")
+        if d:
+            setattr(d[self.default_domain], name, value)
+        else:
+            self.__dict__["_" + name] = value
+    return property(get, put)
 class Brain:
+    concepts = _domain_attr("concepts")
+    analyzer = _domain_attr("analyzer")
+    language = _domain_attr("language")
+
     def __init__(self, cfg):
         self.cfg = cfg
         self.encoder = Encoder(cfg["input_dim"], cfg["concept_dim"], cfg["encoder_hidden"],
                                cfg["encoder_lr"], cfg["encoder_noise"], cfg["seed"])
         self.working = WorkingMemory(cfg["working_memory_size"])
         self.episodic = EpisodicMemory(cfg["episodic_capacity"], cfg["input_dim"], cfg["concept_dim"])
-        self.concepts = ConceptMemory(cfg["concept_dim"], cfg["init_spread"], cfg["prior_weight"],
-                                      spread_cap=cfg.get("spread_cap", 0.0))
-        self.analyzer = FastAnalyzer(self.concepts, cfg)
-        self.language = Language(self.concepts, cfg)
+        self.registry = EntityRegistry()      # شناسه‌ی ثابت موجودیت‌ها (ciel/entities.py)
+        cm = ConceptMemory(cfg["concept_dim"], cfg["init_spread"], cfg["prior_weight"],
+                           spread_cap=cfg.get("spread_cap", 0.0))
+        cm.registry, cm.domain = self.registry, "objects"
+        self.default_domain = "objects"
+        self.domains = {"objects": Domain("objects", cm, FastAnalyzer(cm, cfg), Language(cm, cfg))}
         self.t = 0
         self.total_cost = 0.0
         self.pending = []   # فهرست (خونه‌ی حافظه، زمان) برای موارد نیمه‌آشنا
@@ -351,19 +375,22 @@ class Brain:
             side = np.zeros(len(idx), dtype=int)       # همه‌ی اعضا: با شکل (اعضای بدون تجربه) یا شکل+نتیجه
             side[:] = r["classify"](ep.z[idx])
             side[np.isin(idx, exp)] = r["labels"]
-            new_ids = {}
+            new_ids, sizes = {}, {}
             for k in range(r.get("k", 2)):
                 mem = idx[side == k]
                 if len(mem) == 0:
                     continue
                 e = mem[ep.has_exp[mem]]
-                nid = cm.create_from(ep.z[mem], ep.action[e], ep.outcome[e], t=self.t)
+                nid = cm.create_from(ep.z[mem], ep.action[e], ep.outcome[e], t=self.t, track=False)
+                sizes[nid] = len(mem)
                 ep.concept[mem] = nid
                 new_ids[k] = nid
             born = cm.concepts[cid].born
             for nid in new_ids.values():
                 cm.concepts[nid].born = born
             self._split_words(cm.concepts[cid], new_ids, idx, side)
+            if cm.registry is not None:
+                cm.registry.split(cm.domain, cid, sizes)     # تکه‌ی بزرگ‌تر شناسه‌ی موجودیت پدر رو نگه می‌داره
             cm.delete(cid)
             self.split_checked.pop(cid, None)
             self.multiway += int(multi)

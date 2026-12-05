@@ -67,7 +67,7 @@ def test_config_mismatch_gives_clear_error(tmp_path):
     with pytest.raises(ConfigMismatch, match="familiar_threshold"):
         load_agent(p, cfg=other)
     load_agent(p, cfg=ag.cfg)                                    # تنظیمات یکسان: مشکلی نیست
-    assert read_meta(p)["format_version"] == 1
+    assert read_meta(p)["format_version"] == 2
 
 
 def test_save_is_atomic_and_bad_file_is_detected(tmp_path):
@@ -105,3 +105,35 @@ def test_autosaver_failure_does_not_crash_the_run(tmp_path):
     saver = AutoSaver(blocker / "x.npz", every_steps=50).attach(ag)
     _life(ag, world, 200, seed=0)                                # نباید خطا بده
     assert saver.saves == 0 and saver.last_error is not None
+# ---------------- نسخه‌ی ۲: حوزه‌ها و موجودیت‌ها ----------------
+def test_entities_survive_save_and_load(tmp_path):
+    world, ag = _agent()
+    _life(ag, world, 800, seed=0)
+    p = tmp_path / "ciel.npz"
+    save_agent(ag, p)
+    ag2 = load_agent(p)
+    assert ag2.brain.registry.to_state() == ag.brain.registry.to_state()
+    assert ag2.brain.concepts.registry is ag2.brain.registry
+    for cid in ag.brain.concepts.concepts:
+        assert ag2.brain.registry.entity("objects", cid) == ag.brain.registry.entity("objects", cid) is not None
+
+
+def test_version1_file_still_loads(tmp_path):
+    world, ag = _agent()
+    _life(ag, world, 400, seed=0)
+    p = tmp_path / "v2.npz"
+    save_agent(ag, p)
+    with np.load(p, allow_pickle=False) as z:                  # فایل نسخه‌ی ۱ رو شبیه‌سازی کن: بدون domains و entities
+        arrays = {k: z[k] for k in z.files}
+    import json
+    meta = json.loads(str(arrays["meta"]))
+    meta["format_version"] = 1
+    del meta["domains"], meta["entities"]
+    arrays["meta"] = np.array(json.dumps(meta))
+    old = tmp_path / "v1.npz"
+    with open(old, "wb") as f:
+        np.savez_compressed(f, **arrays)
+    ag2 = load_agent(old)
+    assert set(ag2.brain.concepts.concepts) == set(ag.brain.concepts.concepts)
+    assert all(ag2.brain.registry.entity("objects", c) is not None for c in ag2.brain.concepts.concepts)
+    _life(ag2, world, 100, seed=1)                             # و بعد از بارگذاری ادامه می‌ده

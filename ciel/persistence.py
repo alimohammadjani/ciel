@@ -31,8 +31,7 @@ import os
 
 import numpy as np
 
-FORMAT_VERSION = 1
-
+FORMAT_VERSION = 2      # ۲: حوزه‌ها و شناسه‌ی موجودیت‌ها اضافه شد (فایل‌های نسخه‌ی ۱ هنوز بارگذاری می‌شن)
 
 class ConfigMismatch(ValueError):
     """تنظیمات فایل با تنظیماتی که الان داده شده فرق داره."""
@@ -135,6 +134,8 @@ def save_agent(agent, path):
     meta = dict(
         format_version=FORMAT_VERSION,
         cfg=_norm_cfg(agent.cfg),
+        domains=list(b.domains),
+        entities=b.registry.to_state(),
         build=dict(n_actions=int(cm.n_actions), out_dim=int(cm.out_dim), drive_mode=d.mode,
                    sleeps=agent.sleeps, energy_on=agent.energy_on, frustration_acts=agent.frustration_acts,
                    wm_kw=dict(hidden=wm.h, lr=wm.lr, buffer_size=wm.cap, batch=wm.batch),
@@ -242,6 +243,16 @@ def load_agent(path, cfg=None):
                                    out_n=g("out_n"), out_mean=g("out_mean"), out_ssq=g("out_ssq"))
     cm._next_id = meta["concepts"]["next_id"]
     cm.init_spread = meta["concepts"]["init_spread"]
+    if meta.get("domains", ["objects"]) != list(b.domains):
+        raise FormatError(f"حوزه‌های فایل {meta['domains']} با مغز ({list(b.domains)}) نمی‌خونه")
+    from .entities import EntityRegistry
+    if "entities" in meta:
+        b.registry = EntityRegistry.from_state(meta["entities"])
+    else:                                    # فایل نسخه‌ی ۱: هر مفهوم یک موجودیت تازه می‌گیره
+        b.registry = EntityRegistry()
+        for cid in cm.concepts:
+            b.registry.new(cm.domain, cid)
+    cm.registry = b.registry
 
     # --- مغز ---
     bm = meta["brain"]
