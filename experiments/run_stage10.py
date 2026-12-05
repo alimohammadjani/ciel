@@ -6,6 +6,8 @@
     python -m experiments.run_stage10 --seed 8          # بذر دیگه
     python -m experiments.run_stage10 --encoder-first   # سخت‌تر: رمزگذار فقط عکس‌های دسته‌های اول رو دیده
     python -m experiments.run_stage10 --old-words       # اسم‌ها موقع تقسیم مثل قبل به همه‌ی تکه‌ها کپی بشن (برای مقایسه)
+    python -m experiments.run_stage10 --save saves/s10.npz            # هر ۵۰۰۰ گام (و هر خواب) ذخیره می‌کنه
+    python -m experiments.run_stage10 --save saves/s10.npz --resume   # از آخرین ذخیره ادامه می‌ده (فایل نباشه از صفر شروع می‌کنه)
     python -m experiments.run_stage10 --set mixed_guard_ratio=20      # هر تنظیم config رو موقع اجرا عوض کن (چندبار قابل تکرار)
     python -m experiments.run_stage10 --set mixed_floor=pairs25 --set mixed_guard_ratio=8   # محافظ مثل اجرای قبلی
 
@@ -127,6 +129,8 @@ def peak_mb():
 def verdict(rows):
     """rows: خروجی ایست‌های بازرسی. فهرست (اسم، قبول؟، توضیح)."""
     by = {r["step"]: r for r in rows}
+    if 10000 not in by:                     # اجرای ادامه‌یافته (--resume) از بعد از گام ۱۰٬۰۰۰
+        return [("توجه", True, "گام ۱۰٬۰۰۰ توی این اجرا نیست؛ مقایسه‌ها انجام نشد")]
     ref, last = by[10000], rows[-1]
     out = []
     if ref["mb"] and last["mb"]:
@@ -159,6 +163,17 @@ def main():
     later = [c for _, cls in PHASES[1:] for c in cls]
     world, test, ag = make(copy.deepcopy(cfg), data, list(range(N_ALL)), "all", seed,
                            pre_only=first if harsh else None)
+    start, saver = 0, None
+    if "--save" in sys.argv:
+        from ciel.persistence import AutoSaver, load_agent
+        save_path = sys.argv[sys.argv.index("--save") + 1]
+        if "--resume" in sys.argv and os.path.exists(save_path):
+            ag = load_agent(save_path, cfg=cfg)           # تنظیمات فرق کنه خطا می‌ده
+            start = int(ag.extra.get("life_step", 0))
+            print(f"ادامه از فایل ذخیره: گام {start}")
+            if start >= TOTAL:
+                print("این اجرا قبلاً تموم شده؛ چیزی برای ادامه نیست."); return
+        saver = AutoSaver(save_path).attach(ag)
     teacher = Teacher(N_ALL, seed=seed, **P_SAY)
     rng = np.random.default_rng(seed)
     print(f"عمر طولانی: {TOTAL} گام، بذر {seed}، رمزگذار " + ("فقط دسته‌های اول رو دیده" if harsh else "همه‌ی دسته‌ها رو (بدون برچسب) دیده"))
@@ -166,12 +181,15 @@ def main():
     print(f"{'گام':>6}{'دسته':>6}{'مفهوم':>9}{'معلق':>6}{'حافظه':>7}{'ث/هزار':>8}{'MB':>6}{'دقت':>6}{'اولیه':>7}{'تازه':>6}"
           f"{'گفتن':>6}{'غلط':>6}{'فهمیدن':>8}{'خواب':>6}{'تقسیم':>7}{'تصحیح':>11}{'مسیریاب':>13}")
     rows = []
-    for step in range(0, TOTAL, CHUNK):
+    for step in range(start, TOTAL, CHUNK):
         known, last_wave = known_at(step)
         t0 = time.perf_counter()
         life(ag, world, teacher, known, CHUNK, rng)
         sec = (time.perf_counter() - t0) / (CHUNK / 1000)
         end = step + CHUNK
+        if saver is not None:
+            ag.extra["life_step"] = end
+            saver.save_now(ag)
         known, last_wave = known_at(end - 1)
         groups = {"first": first, "new": [c for c in known if c in later]}
         if end > PHASES[-1][0]:

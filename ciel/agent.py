@@ -74,6 +74,8 @@ class Agent:
         self.last_cid, self.last_mode = -1, None     # مفهوم و حالت تحلیلِ آخرین شیءِ دیده‌شده
         self.ask_until = 0      # تا کدام گامِ بیدار نمی‌پرسه
         self.asked = self.answered = 0
+        self.autosaver = None   # AutoSaver اختیاری (ciel/persistence.py)؛ بعد از هر step صدا زده می‌شه
+        self.extra = {}         # هر چیز کوچیک و JSONـیِ بیرونی (مثلاً شماره‌ی گام زندگی)؛ همراه ذخیره می‌شه
 
     def pretrain(self, X):
         return self.brain.pretrain(X)
@@ -101,6 +103,12 @@ class Agent:
 
     # ---------- یک گام ----------
     def step(self, raw, outcome_fn, word=None):
+        info = self._step(raw, outcome_fn, word)
+        if self.autosaver is not None:
+            self.autosaver.after_step(self, info)
+        return info
+
+    def _step(self, raw, outcome_fn, word=None):
         if self.asleep:
             done = self.sleeper.tick()
             info = StepInfo(asleep=not done, energy=self.energy.level, feelings=self.emotion.v.copy())
