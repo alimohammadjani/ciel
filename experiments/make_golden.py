@@ -26,12 +26,13 @@ def _r(x, n=6):
     return round(float(x), n)
 
 
-def build_fingerprint(steps=STEPS):
+def build_fingerprint(steps=STEPS, cfg_over=None):
     """زندگی قطعی کوتاه (فقط CPU) و اثر انگشت رفتار. فقط از اجزای عمومی مغز می‌خونه."""
     with mock.patch("torch.cuda.is_available", return_value=False):
         from ciel.agent import Agent
         cfg = load_cfg("real_images")
         cfg.update(encoder_epochs=6, energy_base_drain=0.002)
+        cfg.update(cfg_over or {})
         world = ActionWorld(6, cfg["input_dim"], seed=3, twin_gap=0.3)
         ag = Agent(cfg, world.n_actions, world.out_dim, seed=3)
         ag.pretrain(ObjectWorld(6, cfg["input_dim"], seed=1).batch(1200)[0])

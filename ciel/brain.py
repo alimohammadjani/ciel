@@ -11,10 +11,11 @@
 probe فقط تحلیل می‌کنه و چیزی رو تغییر نمی‌ده؛ برای آزمودن مغز بدون دستکاری اون.
 """
 import numpy as np
-from .domain import Domain
-from .entities import EntityRegistry
+
 from .analyzer import FastAnalyzer
+from .domain import Domain
 from .encoder import Encoder
+from .entities import EntityRegistry
 from .interfaces import FAMILIAR, PARTIAL, NOVEL
 from .language import Language
 from .memory.concepts import ConceptMemory
@@ -22,6 +23,8 @@ from .memory.episodic import EpisodicMemory
 from .memory.working import WorkingMemory
 from .router import Router
 from .split import find_split, find_multiway_split
+from .tree import ConceptTree
+
 
 def _domain_attr(name):
     """brain.<name> اسم مستعار همان جزء توی حوزه‌ی پیش‌فرضه. (مغز دست‌ساز بدون حوزه‌ها، مثل توی آزمون‌ها، مستقیم نگه می‌داره.)"""
@@ -41,6 +44,8 @@ def _domain_attr(name):
         else:
             self.__dict__["_" + name] = value
     return property(get, put)
+
+
 class Brain:
     concepts = _domain_attr("concepts")
     analyzer = _domain_attr("analyzer")
@@ -56,6 +61,9 @@ class Brain:
         cm = ConceptMemory(cfg["concept_dim"], cfg["init_spread"], cfg["prior_weight"],
                            spread_cap=cfg.get("spread_cap", 0.0))
         cm.registry, cm.domain = self.registry, "objects"
+        if cfg.get("tree", False):            # درخت جستجو (خاموش = رفتار قبلی)
+            cm.tree = ConceptTree(cfg.get("tree_branch", 6), cfg.get("tree_leaf_max", 10), cfg.get("tree_beam", 3) or None)
+            cm.tree_min = cfg.get("tree_min_concepts", 30)
         self.default_domain = "objects"
         self.domains = {"objects": Domain("objects", cm, FastAnalyzer(cm, cfg), Language(cm, cfg))}
         self.t = 0
@@ -218,6 +226,13 @@ class Brain:
         # ۴) مفهوم‌های ریز و بی‌مصرف رو پاک کن
         self._prune_junk()
         self._refresh_mixed()
+        self._refresh_index()
+
+    def _refresh_index(self):
+        """درخت جستجو رو از روی مفهوم‌های فعلی دوباره می‌سازه (توی خواب). مرکزهای گره‌ها تازه می‌شن و عمق با حجم دانش هماهنگ می‌شه."""
+        t = self.concepts.tree
+        if t is not None:
+            t.rebuild({cid: c.mean for cid, c in self.concepts.concepts.items()})
 
     def behavior_fix(self, res, slot, t, a, y):
         """

@@ -43,6 +43,10 @@ class ConceptMemory:
         self.out_dim = 0
         self.registry = None             # EntityRegistry اختیاری (ciel/entities.py)؛ None = رفتار قبلی، بدون شناسه‌ی موجودیت
         self.domain = "objects"          # نام حوزه‌ی این حافظه (کلید ثبت‌کننده)
+        self.tree = None                 # ConceptTree اختیاری (ciel/tree.py)؛ None = جستجوی کامل مثل قبل
+        self.tree_min = 30               # با کم‌تر از این تعداد مفهوم، درخت استفاده نمی‌شه
+        self.work = 0                    # چند فاصله توی nearest2 حساب شد (برای سنجش سرعت)
+
     # ---------- رفتار (نتیجه‌ی کارها) ----------
     @property
     def out_enabled(self):
@@ -102,6 +106,7 @@ class ConceptMemory:
     def __len__(self):
         return len(self.concepts)
 
+    # ---------- ساخت و به‌روزرسانی ----------
     def create(self, z, t=0, track=True):
         cid = self._next_id
         self._next_id += 1
@@ -109,6 +114,8 @@ class ConceptMemory:
         self.concepts[cid] = Concept(cid, mean, born=t, m2=np.zeros_like(mean))
         if track and self.registry is not None:
             self.registry.new(self.domain, cid)
+        if self.tree is not None:
+            self.tree.insert(cid, mean)
         if self.out_enabled:
             self._init_out(self.concepts[cid])
         return cid
@@ -134,6 +141,8 @@ class ConceptMemory:
         del self.concepts[cid]
         if self.registry is not None:
             self.registry.delete(self.domain, cid)
+        if self.tree is not None:
+            self.tree.remove(cid)
 
     def update(self, cid, z):
         """نمونه‌ی تازه رو به مفهوم اضافه می‌کنه (به‌روزرسانی تدریجی میانگین و پراکندگی)."""
@@ -213,7 +222,19 @@ class ConceptMemory:
         best_id, best_nd, second = -1, np.inf, np.inf
         prior2 = self._prior_spread2()
         cap2 = self._cap2()
-        for cid, c in self.concepts.items():
+        items = None
+        if self.tree is not None and len(self.concepts) >= self.tree_min:    # فقط چند شاخه‌ی نزدیک
+            ids, cost = self.tree.candidates(z)
+            self.work += cost
+            items = [(c, self.concepts[c]) for c in ids if c in self.concepts]
+            if len(items) < min(2, len(self.concepts)):
+                items = None                                                  # نامزد کم بود: جستجوی کامل
+        if items is None:
+            self.work += len(self.concepts)
+            items = self.concepts.items()
+        else:
+            self.work += len(items)
+        for cid, c in items:
             nd = float(np.linalg.norm(z - c.mean)) / self.spread(cid, prior2, cap2)
             if nd < best_nd:
                 best_id, best_nd, second = cid, nd, best_nd
@@ -249,6 +270,8 @@ class ConceptMemory:
             a.words[w] = a.words.get(w, 0.0) + v
         if self.registry is not None:
             self.registry.merge(self.domain, keep, drop)
+        if self.tree is not None:
+            self.tree.remove(drop)
         del self.concepts[drop]
 
     def noise_floor(self, min_n=10):

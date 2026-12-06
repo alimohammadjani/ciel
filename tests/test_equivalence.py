@@ -32,3 +32,12 @@ def test_final_state_is_identical(pair):
     golden, now = pair
     for k in golden["final"]:
         assert golden["final"][k] == now["final"][k], f"وضعیت نهایی «{k}» فرق داره"
+
+
+def test_tree_with_exact_search_is_identical(pair):
+    """درخت روشن ولی با پرتوی بی‌نهایت (و بدون حداقل تعداد مفهوم) باید همون رد رو بده: درخت فقط یک فهرست راهنماست."""
+    golden, _ = pair
+    now = json.loads(json.dumps(build_fingerprint(golden["steps"], dict(tree=True, tree_beam=0, tree_min_concepts=0))))
+    for i, (g, n) in enumerate(zip(golden["trace"], now["trace"])):
+        assert g == n, f"اولین تفاوت توی گام {i}: قبل={g} الان={n}"
+    assert golden["final"] == now["final"]

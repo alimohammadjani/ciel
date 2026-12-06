@@ -33,6 +33,7 @@ import numpy as np
 
 FORMAT_VERSION = 2      # ۲: حوزه‌ها و شناسه‌ی موجودیت‌ها اضافه شد (فایل‌های نسخه‌ی ۱ هنوز بارگذاری می‌شن)
 
+
 class ConfigMismatch(ValueError):
     """تنظیمات فایل با تنظیماتی که الان داده شده فرق داره."""
 
@@ -135,6 +136,7 @@ def save_agent(agent, path):
         format_version=FORMAT_VERSION,
         cfg=_norm_cfg(agent.cfg),
         domains=list(b.domains),
+        tree=None if cm.tree is None else cm.tree.to_state(),
         entities=b.registry.to_state(),
         build=dict(n_actions=int(cm.n_actions), out_dim=int(cm.out_dim), drive_mode=d.mode,
                    sleeps=agent.sleeps, energy_on=agent.energy_on, frustration_acts=agent.frustration_acts,
@@ -201,7 +203,9 @@ def load_agent(path, cfg=None):
     meta = read_meta(path)
     saved_cfg = meta["cfg"]
     if cfg is not None:
-        diff = _cfg_diff(saved_cfg, _norm_cfg(cfg))
+        given = _norm_cfg(cfg)
+        newer = {k: v for k, v in given.items() if k not in saved_cfg}     # کلیدهایی که بعد از ذخیره‌ی فایل به تنظیمات اضافه شدن
+        diff = _cfg_diff({**saved_cfg, **newer}, given)
         if diff:
             more = f"\n... و {len(diff) - 10} مورد دیگه" if len(diff) > 10 else ""
             raise ConfigMismatch("تنظیمات این فایل با تنظیمات فعلی فرق داره:\n  " + "\n  ".join(diff[:10]) + more)
@@ -253,6 +257,12 @@ def load_agent(path, cfg=None):
         for cid in cm.concepts:
             b.registry.new(cm.domain, cid)
     cm.registry = b.registry
+    if cm.tree is not None:
+        if meta.get("tree") is not None:
+            from .tree import ConceptTree
+            cm.tree = ConceptTree.from_state(meta["tree"])
+        else:
+            cm.tree.rebuild({cid: c.mean for cid, c in cm.concepts.items()})
 
     # --- مغز ---
     bm = meta["brain"]

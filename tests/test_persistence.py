@@ -137,3 +137,27 @@ def test_version1_file_still_loads(tmp_path):
     assert set(ag2.brain.concepts.concepts) == set(ag.brain.concepts.concepts)
     assert all(ag2.brain.registry.entity("objects", c) is not None for c in ag2.brain.concepts.concepts)
     _life(ag2, world, 100, seed=1)                             # و بعد از بارگذاری ادامه می‌ده
+
+
+def test_file_saved_before_new_config_keys_still_loads_with_current_cfg(tmp_path):
+    world, ag = _agent()
+    _life(ag, world, 100, seed=0)
+    p = tmp_path / "ciel.npz"
+    save_agent(ag, p)
+    load_agent(p, cfg=dict(ag.cfg, some_new_switch=False))        # کلیدی که موقع ذخیره وجود نداشت
+    with pytest.raises(ConfigMismatch, match="familiar_threshold"):
+        load_agent(p, cfg=dict(ag.cfg, some_new_switch=False, familiar_threshold=9.9))
+
+
+def test_tree_survives_save_and_load_and_continues_identically(tmp_path):
+    world, ag = _agent(tree=True, tree_beam=2, tree_min_concepts=0)
+    _life(ag, world, 800, seed=0)
+    assert ag.brain.concepts.tree.rebuilds >= 1
+    p = tmp_path / "ciel.npz"
+    save_agent(ag, p)
+    ag2 = load_agent(p)
+    assert ag2.brain.concepts.tree.to_state() == ag.brain.concepts.tree.to_state()
+    w2 = type(world)(8, world.input_dim, seed=3)
+    w2.rng.bit_generator.state = world.rng.bit_generator.state
+    w2.out_rng.bit_generator.state = world.out_rng.bit_generator.state
+    assert _life(ag, world, 300, seed=9) == _life(ag2, w2, 300, seed=9)
