@@ -17,7 +17,7 @@ import sys
 
 import numpy as np
 
-from ciel.split import _holdout_gain
+from ciel.split import _holdout_gain, _holdout_gain_k
 from experiments.run_stage1 import load_cfg
 from experiments.run_stage11 import BASE, known_groups, parse_args
 from sim.hierarchical_world import HierarchicalWorld
@@ -35,6 +35,33 @@ def behavior_gain(A, Y, labels, na):
             mc = m & (labels == c)
             after += float(((Y[mc] - Y[mc].mean(axis=0)) ** 2).sum())
     return 1.0 - after / max(before, 1e-9)
+
+
+def oracle_holdout(Z, A, Y, labels, na, rng, shrink=2.0):
+    """سود روی داده‌ی دیده‌نشده اگه برچسب واقعی رو برای آموزش داشتیم ولی هنگام آزمون فقط شکل رو ببینیم (سقف واقعی‌بینانه‌ی آزمون)."""
+    n = len(Z)
+    perm = rng.permutation(n)
+    halves = (perm[: n // 2], perm[n // 2:])
+    out = []
+    for tr, te in (halves, halves[::-1]):
+        cls = np.unique(labels[tr])
+        if len(cls) < 2:
+            return float("nan")
+        zm = np.stack([Z[tr][labels[tr] == c].mean(axis=0) for c in cls])
+        gm = np.zeros((na, Y.shape[1]))
+        mu = np.zeros((len(cls), na, Y.shape[1]))
+        for a in range(na):
+            m = A[tr] == a
+            if m.any():
+                gm[a] = Y[tr][m].mean(axis=0)
+            for k, c in enumerate(cls):
+                mk = m & (labels[tr] == c)
+                mu[k, a] = (Y[tr][mk].sum(axis=0) + shrink * gm[a]) / (mk.sum() + shrink)
+        pred = ((Z[te][:, None, :] - zm[None]) ** 2).sum(axis=2).argmin(axis=1)
+        before = float(((Y[te] - gm[A[te]]) ** 2).sum())
+        after = float(((Y[te] - mu[pred, A[te]]) ** 2).sum())
+        out.append(1.0 - after / max(before, 1e-9))
+    return float(np.mean(out))
 
 
 def shape_accuracy(Z, labels):
@@ -67,7 +94,7 @@ def main():
     min_n, min_gain, min_side = cfg.get("split_min_n", 60), cfg.get("split_min_gain", 0.25), cfg.get("split_min_side", 12)
     print(f"بذر {seed} | پایان زندگی: {len(cm)} مفهوم، {b.splits} تقسیم، حافظه‌ی رویدادها {len(ep)}/{ep.capacity} "
           f"| آستانه‌ها: حداقل تجربه {min_n}، حداقل سود {min_gain}، حداقل هر طرف {min_side}\n")
-    print("   مفهوم   n  رویداد  تجربه  دسته‌ها  شکل(برچسب)  سقف‌سود‌رفتار  سود‌آزمون  آخرین‌آزمون")
+    print("   مفهوم   n  تجربه  دسته‌ها | سقف‌درون‌نمونه  سود‌با‌برچسب‌دیده‌نشده | سود‌دوتایی  سود‌چندتایی(K)")
     rows, null, hrng = [], [], np.random.default_rng(0)
     for cid in sorted(cm.concepts, key=lambda c: -cm.concepts[c].n):
         idx = np.flatnonzero(ep.used & (ep.concept == cid) & (truth >= 0))
@@ -86,23 +113,38 @@ def main():
         shape = shape_accuracy(ep.z[idx][np.isin(lab, big)], lab[np.isin(lab, big)])
         bg = behavior_gain(ep.action[e2], ep.outcome[e2], truth[e2], cm.n_actions) if len(e2) >= 8 else float("nan")
         hg = _holdout_gain(ep.z[exp], ep.action[exp], ep.outcome[exp], cm.n_actions, hrng, min_side) if len(exp) >= min_n else float("nan")
-        rows.append((cid, cm.concepts[cid].n, len(idx), len(exp), len(big), shape, bg, hg, b.split_checked.get(cid, 0)))
+        mg, mk = float("nan"), 0
+        if len(exp) >= min_n:
+            for k in (3, 4, 6):
+                if k * min_side <= len(exp) // 2:
+                    g = _holdout_gain_k(ep.z[exp], ep.action[exp], ep.outcome[exp], cm.n_actions, k, hrng, min_side)
+                    if np.isnan(mg) or g > mg:
+                        mg, mk = g, k
+        og = oracle_holdout(ep.z[e2], ep.action[e2], ep.outcome[e2], truth[e2], cm.n_actions, hrng) if len(e2) >= 24 else float("nan")
+        rows.append((cid, cm.concepts[cid].n, len(idx), len(exp), len(big), shape, bg, hg, mg, mk, og))
     for r in rows[:30]:
-        print(f"{r[0]:8d} {r[1]:4d} {r[2]:7d} {r[3]:6d} {r[4]:7d}  {r[5]:9.0%}  {r[6]:11.2f}  {r[7]:9.2f}  {r[8]:9d}")
+        print(f"{r[0]:8d} {r[1]:4d} {r[3]:6d} {r[4]:7d} | {r[6]:12.2f} {r[10]:18.2f}      | {r[7]:9.2f} {r[8]:11.2f} ({r[9]})")
     few = sum(1 for r in rows if r[3] < min_n)
     ok = [r for r in rows if r[3] >= min_n]
     blocked = sum(1 for r in ok if not np.isnan(r[7]) and r[7] < min_gain)
     waiting = sum(1 for r in ok if not np.isnan(r[7]) and r[7] >= min_gain)
+    mw_min = cfg.get("split_multiway_min_gain", 0.12)
+    multi_ok = sum(1 for r in ok if not np.isnan(r[8]) and r[8] >= mw_min)
     print(f"\nمفهوم‌های درهم: {len(rows)}")
     print(f"  ۱) تجربه‌ی کم (کم‌تر از {min_n} رویداد کار+نتیجه): {few}")
     print(f"  ۲) تجربه کافی ولی سودِ دیده‌شده‌ی آزمون زیر {min_gain}: {blocked}")
     print(f"  ۳) تجربه و سود کافی (باید تقسیم می‌شد؛ شاید منتظر دوباره‌آزمونیه): {waiting}")
+    print(f"  تقسیم چندتایی (K=3,4,6) با سود ≥ {mw_min}: {multi_ok} از {len(ok)} (اینا الان باید تقسیم می‌شدن)")
     if null:
         print(f"  مرجع نویز (مفهوم‌های تک‌دسته، {len(null)} تا): سود آزمون میانه {np.median(null):.2f}، بیشینه {max(null):.2f}")
     if rows:
         hg = [r[7] for r in rows if not np.isnan(r[7])]
         if hg:
             print(f"  سود آزمون روی مفهوم‌های درهم: میانه {np.median(hg):.2f}، بیشینه {max(hg):.2f}")
+        og = [r[10] for r in rows if not np.isnan(r[10])]
+        if og:
+            print(f"  سود با برچسب واقعی روی داده‌ی دیده‌نشده (فقط شکل موقع آزمون): میانه {np.median(og):.2f}، "
+                  f"بیشینه {max(og):.2f}، {sum(g >= mw_min for g in og)} از {len(og)} مفهوم ≥ {mw_min}")
         print(f"  میانه‌ی سقف سود رفتار با برچسب واقعی: {np.nanmedian([r[6] for r in rows]):.2f}  |  "
               f"میانه‌ی دقت جدایی شکل با برچسب: {np.median([r[5] for r in rows]):.0%}")
 

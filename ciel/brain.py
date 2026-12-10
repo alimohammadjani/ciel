@@ -372,9 +372,12 @@ class Brain:
                 continue
             idx = np.flatnonzero(ep.used & (ep.concept == cid))
             exp = idx[ep.has_exp[idx]]
-            if len(exp) < min_n or len(exp) < 1.5 * self.split_checked.get(cid, 0):
+            # ملاک دوباره‌آزمایی: پیش‌فرض تعداد رویداد توی حافظه (مثل قبل)؛ با split_retest_by_n تعداد کل نمونه‌های دیده‌شده‌ی مفهوم (n).
+            # رویدادهای حافظه با زیاد شدن مفهوم‌ها کم می‌شن و دیگه به ۱٫۵ برابر آخرین آزمون نمی‌رسن؛ n همیشه رشد می‌کنه.
+            size = cm.concepts[cid].n if self.cfg.get("split_retest_by_n", False) else len(exp)
+            if len(exp) < min_n or size < self.cfg.get("split_retest_growth", 1.5) * self.split_checked.get(cid, 0):
                 continue                       # کم‌نمونه، یا از آخرین آزمون خیلی بزرگ‌تر نشده
-            self.split_checked[cid] = len(exp)
+            self.split_checked[cid] = size
             r = find_split(ep.z[exp], ep.action[exp], ep.outcome[exp], cm.n_actions, rng,
                            min_n=min_n, min_gain=self.cfg.get("split_min_gain", 0.25),
                            min_side=self.cfg.get("split_min_side", 12))

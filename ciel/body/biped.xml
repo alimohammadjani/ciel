@@ -1,0 +1,55 @@
+<mujoco model="ciel_biped">
+  <compiler angle="radian"/>
+  <option timestep="0.002" integrator="implicitfast"/>
+  <default>
+    <joint damping="1.0" armature="0.02" limited="true"/>
+    <geom condim="3" friction="1 0.1 0.1" rgba="0.75 0.7 0.6 1"/>
+    <position kp="120" kv="4"/>
+  </default>
+  <worldbody>
+    <light pos="0 0 4" dir="0 0 -1"/>
+    <geom name="floor" type="plane" size="50 50 0.1" rgba="0.3 0.32 0.38 1"/>
+    <body name="torso" pos="0 0 0.89">
+      <freejoint name="root"/>
+      <camera name="track" mode="trackcom" pos="0 -3 0.3" xyaxes="1 0 0 0 0.2 1"/>
+      <geom name="chest" type="capsule" fromto="0 0 0.05 0 0 0.45" size="0.1" mass="8"/>
+      <geom name="pelvis" type="capsule" fromto="0 -0.11 0 0 0.11 0" size="0.07" mass="3"/>
+      <body name="L_thigh" pos="0 0.1 0">
+        <joint name="L_hip_roll" axis="1 0 0" range="-0.5 0.5"/>
+        <joint name="L_hip_pitch" axis="0 1 0" range="-1.6 0.8"/>
+        <geom type="capsule" fromto="0 0 0 0 0 -0.4" size="0.05" mass="2"/>
+        <body name="L_shin" pos="0 0 -0.4">
+          <joint name="L_knee" axis="0 1 0" range="0 2.4"/>
+          <geom type="capsule" fromto="0 0 0 0 0 -0.4" size="0.04" mass="1.5"/>
+          <body name="L_foot_b" pos="0 0 -0.42">
+            <joint name="L_ankle" axis="0 1 0" range="-0.8 0.8"/>
+            <geom name="L_foot" type="box" pos="0.04 0 -0.02" size="0.11 0.05 0.02" mass="0.5"/>
+          </body>
+        </body>
+      </body>
+      <body name="R_thigh" pos="0 -0.1 0">
+        <joint name="R_hip_roll" axis="1 0 0" range="-0.5 0.5"/>
+        <joint name="R_hip_pitch" axis="0 1 0" range="-1.6 0.8"/>
+        <geom type="capsule" fromto="0 0 0 0 0 -0.4" size="0.05" mass="2"/>
+        <body name="R_shin" pos="0 0 -0.4">
+          <joint name="R_knee" axis="0 1 0" range="0 2.4"/>
+          <geom type="capsule" fromto="0 0 0 0 0 -0.4" size="0.04" mass="1.5"/>
+          <body name="R_foot_b" pos="0 0 -0.42">
+            <joint name="R_ankle" axis="0 1 0" range="-0.8 0.8"/>
+            <geom name="R_foot" type="box" pos="0.04 0 -0.02" size="0.11 0.05 0.02" mass="0.5"/>
+          </body>
+        </body>
+      </body>
+    </body>
+  </worldbody>
+  <actuator>
+    <position name="L_hip_roll"  joint="L_hip_roll"  ctrlrange="-0.5 0.5"/>
+    <position name="L_hip_pitch" joint="L_hip_pitch" ctrlrange="-1.6 0.8"/>
+    <position name="L_knee"      joint="L_knee"      ctrlrange="0 2.4"/>
+    <position name="L_ankle"     joint="L_ankle"     ctrlrange="-0.8 0.8" kp="80"/>
+    <position name="R_hip_roll"  joint="R_hip_roll"  ctrlrange="-0.5 0.5"/>
+    <position name="R_hip_pitch" joint="R_hip_pitch" ctrlrange="-1.6 0.8"/>
+    <position name="R_knee"      joint="R_knee"      ctrlrange="0 2.4"/>
+    <position name="R_ankle"     joint="R_ankle"     ctrlrange="-0.8 0.8" kp="80"/>
+  </actuator>
+</mujoco>
